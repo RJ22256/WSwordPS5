@@ -40,7 +40,11 @@ static id<MTLTexture> g_mtl_tex;  // (ImGui only holds the pointer)
 // (WSword) the picture shown: the player's own - splash.jpg / splash.png in the data folder, or the one Settings > Files
 // > Look copied (look/background.png next to WSword.exe, where 0.2.8-pc.x kept it too, or in the data folder) - else
 // the Glass Slate start screen's art (launcher-background.png, shipped)
+#ifdef __PROSPERO__  // (WSword PS5: from an ffpkg, beside the program is the read-only image - the data folder's)
+std::string splash_custom_path(void) { return std::string(rt_data_root()) + "/look/background.png"; }
+#else
 std::string splash_custom_path(void) { return std::string(rt_exe_dir()) + "/look/background.png"; }
+#endif
 static bool splash_path(char *path, size_t n) {
     if (rt_user_splash(path, n)) return true;
     struct stat st;

@@ -27,6 +27,8 @@
 
 #include "../gamelib.h"
 #include "../platform.h"
+#include <stdbool.h>
+const char *ps5_data_dir(void);   // (below: the data folder - the title folder, or /data/WSword from an ffpkg)
 
 // ---- guest address space
 // Which 64 KiB units of the window are backed (ps5_vrange_commit): a fault on one that isn't is a first touch, to
@@ -249,9 +251,8 @@ void plat_cpu_placement(void) {
     int ncpu = __builtin_popcountll(all), pairs[8], np = 0;
     for (int c = 0; c < 64 && np < 8; c += 2)
         if ((all >> c & 3) == 3) pairs[np++] = c;  // (a physical core: hardware threads 2n and 2n + 1)
-    const char *dir = getenv("SAVAGEWIND_DATA_ROOT");
     char off[1100];
-    snprintf(off, sizeof off, "%s/WSword-no-pin", dir && *dir ? dir : "/app0");
+    snprintf(off, sizeof off, "%s/WSword-no-pin", ps5_data_dir());
     bool no = access(off, F_OK) == 0;
     if (no || np < 6) {
         fprintf(stderr, "[cpu] %d CPUs (mask %llx), %d whole cores: the scheduler's placement%s\n", ncpu,
@@ -303,9 +304,79 @@ void plat_thread_realtime(uint64_t period_ns) {
 // ---- process
 static char g_log_path[1024];
 
+/* (WSword PS5) The data folder: game files (extracted/), the exported game code (swgame.so), saves, settings, mods,
+   amiibo pictures, the shader cache and the log. Installed as a folder (/data/homebrew/PPSA99777), the title folder
+   itself, as always. Installed as an ffpkg (a UFS2 image ShadowMountPlus mounts as the title), /app0 is the image:
+   read-only, and only WSword's own files - so /data/WSword. SAVAGEWIND_DATA_ROOT overrides both. */
+#define PS5_DATA_DIR "/data/WSword"
+#define PS5_OLD_DIR "/data/homebrew/PPSA99777"
+static bool dir_writable(const char *dir) {
+    char t[1100];
+    snprintf(t, sizeof t, "%s/.wsword-write-test", dir);
+    FILE *f = fopen(t, "wb");
+    if (!f) return false;
+    fclose(f);
+    remove(t);
+    return true;
+}
+static char g_data_dir[1024];
+static bool g_from_image;   // the title is an image: data in PS5_DATA_DIR
+const char *ps5_data_dir(void) {
+    if (g_data_dir[0]) return g_data_dir;
+    const char *env = getenv("SAVAGEWIND_DATA_ROOT");
+    if (env && *env) snprintf(g_data_dir, sizeof g_data_dir, "%s", env);
+    else if (dir_writable("/app0")) snprintf(g_data_dir, sizeof g_data_dir, "/app0");
+    else {
+        mkdir(PS5_DATA_DIR, 0755);
+        snprintf(g_data_dir, sizeof g_data_dir, PS5_DATA_DIR);
+        g_from_image = true;
+    }
+    return g_data_dir;
+}
+
+/* The first start from an image moves the player's data out of the old title folder into /data/WSword (renames on the
+   same drive: instant, nothing copied): everything there but WSword's own files, which the image now holds. Only
+   while /data/WSword has no game files and no game code yet; a name already in /data/WSword stays put. */
+static void move_old_title_folder(void) {
+    if (!g_from_image || strcmp(g_data_dir, PS5_DATA_DIR)) return;
+    struct stat st;
+    char p[1200], q[1200];
+    if (stat(PS5_DATA_DIR "/extracted", &st) == 0 || stat(PS5_DATA_DIR "/swgame.so", &st) == 0) return;
+    DIR *d = opendir(PS5_OLD_DIR);
+    if (!d) return;
+    static const char *const ours[] = {  // (the release's files: the zip's PPSA99777 folder)
+        "eboot.bin", "sce_sys", "sce_module", "WSword.sym", "swgame-id.txt", "icon.png", "launcher-background.png",
+        "wsword-emblem.png", "colour-luts", "licenses", "LEGAL.txt", "lsfg-vk-LICENSE.md", "FidelityFX-LICENSE.txt",
+        "ChakraPetch-Bold.ttf", "ChakraPetch-OFL.txt", "FiraSans-Medium.ttf", "FiraSans-SemiBold.ttf", "FiraSans-OFL.txt",
+        "Inter-Bold.otf", "Inter-Medium.otf", "Inter-OFL.txt", "NotoSansThai-Medium.ttf", "NotoSansThai-OFL.txt",
+        "assets", "shaders", "WSword.log", "WSword.prev.log", "lsfg"};
+    fprintf(stderr, "[paths] the first start from an image: moving your data from " PS5_OLD_DIR " to " PS5_DATA_DIR "\n");
+    int moved = 0, kept = 0;
+    struct dirent *e;
+    while ((e = readdir(d))) {
+        const char *n = e->d_name;
+        if (!strcmp(n, ".") || !strcmp(n, "..") || !strncmp(n, "app-icon-", 9) || !strcmp(n, ".wsword-write-test")) continue;
+        bool skip = false;
+        for (size_t i = 0; i < sizeof ours / sizeof *ours; i++) if (!strcmp(n, ours[i])) skip = true;
+        if (skip) continue;
+        snprintf(p, sizeof p, PS5_OLD_DIR "/%s", n);
+        snprintf(q, sizeof q, PS5_DATA_DIR "/%s", n);
+        if (stat(q, &st) == 0) { fprintf(stderr, "[paths]   %s: already in " PS5_DATA_DIR ", left where it is\n", n); kept++; continue; }
+        if (rename(p, q) == 0) { fprintf(stderr, "[paths]   moved %s\n", n); moved++; }
+        else { fprintf(stderr, "[paths]   %s: can't move (%s), left where it is\n", n, strerror(errno)); kept++; }
+    }
+    closedir(d);
+    // your Lossless.dll from the old lsfg folder (its README is WSword's)
+    if (stat(PS5_OLD_DIR "/lsfg/Lossless.dll", &st) == 0 && stat(PS5_DATA_DIR "/lsfg/Lossless.dll", &st) != 0) {
+        mkdir(PS5_DATA_DIR "/lsfg", 0755);
+        if (rename(PS5_OLD_DIR "/lsfg/Lossless.dll", PS5_DATA_DIR "/lsfg/Lossless.dll") == 0) { fprintf(stderr, "[paths]   moved lsfg/Lossless.dll\n"); moved++; }
+    }
+    fprintf(stderr, "[paths] moved %d, left %d. " PS5_OLD_DIR " now holds only an older WSword's own files: delete it, "
+                    "so ShadowMountPlus doesn't also find a PPSA99777 folder\n", moved, kept);
+}
+
 static void log_to_title_folder(void) {
-    const char *dir = getenv("SAVAGEWIND_DATA_ROOT");
-    snprintf(g_log_path, sizeof g_log_path, "%s/WSword.log", dir && *dir ? dir : "/app0");
+    snprintf(g_log_path, sizeof g_log_path, "%s/WSword.log", ps5_data_dir());
     char prev[1100];  // (the last run's log stays as WSword.prev.log)
     snprintf(prev, sizeof prev, "%.*s.prev.log", (int)strlen(g_log_path) - 4, g_log_path);
     rename(g_log_path, prev);
@@ -322,6 +393,8 @@ static void require_cpu(void) {  // (the console's Zen 2 runs the x86-64-v3 game
 
 void plat_init(void) {
     log_to_title_folder();
+    fprintf(stderr, "[paths] WSword runs from %s; its data folder: %s\n", g_from_image ? "an image (ffpkg)" : "a folder", ps5_data_dir());
+    move_old_title_folder();
     require_cpu();
 }
 

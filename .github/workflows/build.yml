@@ -139,6 +139,22 @@ jobs:
           cd dist && zip -qr "../WSwordPS5-PPSA99777.zip" PPSA99777 && cd ..
           sha256sum WSwordPS5-PPSA99777.zip > WSwordPS5-PPSA99777.zip.sha256
           echo "::notice title=Zip::$(du -m WSwordPS5-PPSA99777.zip | cut -f1) MB"
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: The ffpkg (the same folder as a UFS2 image, for ShadowMountPlus)
+        working-directory: WSwordPS5
+        run: |
+          # UFS2Tool (SvenGDK, BSD-2-Clause) at v4.1's commit, its PS5 preset: FreeBSD makefs's UFS2, 4 KiB sectors
+          git clone -q --depth 1 --branch v4.1 https://github.com/SvenGDK/UFS2Tool ../UFS2Tool
+          [[ $(git -C ../UFS2Tool rev-parse HEAD) == 00317e32bbe7aa359fe7fbc03de6a5bec4a75274 ]] || { echo "UFS2Tool v4.1 moved"; exit 1; }
+          dotnet build -c Release -v q ../UFS2Tool/UFS2Tool.csproj -o ../ufs2tool-bin
+          ufs() { dotnet ../ufs2tool-bin/UFS2Tool.dll "$@"; }
+          ufs makefs -S 4096 -t ffs -o version=2,minfree=0,softupdates=0,optimization=space PPSA99777.ffpkg dist/PPSA99777
+          ufs fsck_ufs -n PPSA99777.ffpkg   # (read-only check: the image is sound)
+          ufs ls PPSA99777.ffpkg / > ffpkg-ls.txt; head -60 ffpkg-ls.txt
+          sha256sum PPSA99777.ffpkg > PPSA99777.ffpkg.sha256
+          echo "::notice title=ffpkg::$(du -m PPSA99777.ffpkg | cut -f1) MB"
       - uses: actions/upload-artifact@v4
         continue-on-error: true  # (the account's artifact storage can be full: the release doesn't need it)
         with:
@@ -162,6 +178,10 @@ jobs:
             echo
             echo "### Updating from an earlier WSword PS5"
             echo
+            echo "**As an ffpkg (\`PPSA99777.ffpkg\`):** replace the old \`.ffpkg\` with this one. Your data is in \`/data/WSword\` and stays. Copy a new \`swgame.so\` there when this update changes the game code (below)."
+            echo
+            echo "**As a folder (the zip):**"
+            echo
             if [[ -n $prev && $prev == "$id" ]]; then
               echo "**No new export needed.** Copy this \`PPSA99777\` folder over yours on the console and replace the files (don't delete the folder first): your \`swgame.so\`, \`swgame.so.id\` and \`extracted\` folder stay as they are and still fit."
             else
@@ -170,5 +190,5 @@ jobs:
             echo
             echo "PS5 game code id: \`$id\`"
           } > release-notes.md
-          gh release create "$TAG" WSwordPS5-PPSA99777.zip WSwordPS5-PPSA99777.zip.sha256 --target "$GITHUB_SHA" \
+          gh release create "$TAG" WSwordPS5-PPSA99777.zip WSwordPS5-PPSA99777.zip.sha256 PPSA99777.ffpkg PPSA99777.ffpkg.sha256 --target "$GITHUB_SHA" \
             --title "WSword PS5 $TAG" --prerelease --notes-file release-notes.md

@@ -583,7 +583,7 @@ static void load_fonts(void) {
         // player's own copy in the title folder's fonts/ (SSTRg.TTF, SSTMedium.TTF, SSTLight.TTF: the names of the usual
         // download) or the system's, where it has it. Without it the menu keeps Inter.
         g_sst = g_sst_med = g_sst_light = NULL;
-        static const char *const dirs[] = {"fonts", "/app0/fonts", "/data/homebrew/PPSA99777/fonts", "/preinst/common/font",
+        static const char *const dirs[] = {"fonts", "/app0/fonts", "/data/WSword/fonts", "/data/homebrew/PPSA99777/fonts", "/preinst/common/font",
                                            "/system/common/font", "/system_ex/common_ex/font"};
         auto find = [&](std::initializer_list<const char *> names, char *out, size_t n) {
             for (const char *d : dirs)
@@ -1295,10 +1295,10 @@ static void tab_display(void) {
         d = std::string(tr("A frame made between each two the game draws. Performance: the game's 60 shown as 120 - "
                            "with your TV on 120 Hz (the PS5's Settings > Screen and Video > Video Output > 120 Hz Output: "
                            "Automatic). Quality: its 30 shown as 60. AMD FSR 3: built in. Lossless 2x: Lossless "
-                           "Scaling's, from your own Lossless.dll - copy it to /data/homebrew/PPSA99777/lsfg/Lossless.dll "
-                           "over FTP. It adds about half a game frame of delay and some GPU time; the menus, the map and "
-                           "the FPS counter are never generated.")) +
-            "\n\n" + st;
+                           "Scaling's, from your own Lossless.dll - copy it over FTP to lsfg/Lossless.dll in WSword's "
+                           "data folder (below). It adds about half a game frame of delay and some GPU time; the menus, "
+                           "the map and the FPS counter are never generated.")) +
+            "\n" + tr("WSword's data folder:") + " " + rt_data_root() + "\n\n" + st;
         int mode_before = settings_current_mode();
 #endif
         if (opt_choice("Frame generation", &fv, fgn, fcount, 0, d.c_str(), false)) {

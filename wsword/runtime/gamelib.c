@@ -141,20 +141,24 @@ static bool exists(const char *p) {
 }
 
 // The places to look, in order (gamelib.h). Returns how many were filled.
-static int candidates(const char *game_dir, char out[3][1100]) {
+static int candidates(const char *game_dir, char out[4][1100]) {
     int n = 0;
     const char *env = getenv("SAVAGEWIND_GAME_LIB");
     if (env && *env) snprintf(out[n++], 1100, "%s", env);
     char exe_side[1024];
     if (rt_resource(GAMELIB_NAME, NULL, exe_side, sizeof exe_side) && exists(exe_side))
         snprintf(out[n++], 1100, "%s", exe_side);
+#ifdef __PROSPERO__
+    // (WSword PS5) the data folder: the title folder (as above) or, from an ffpkg, /data/WSword - the image is WSword's
+    if (strcmp(rt_data_root(), rt_exe_dir())) snprintf(out[n++], 1100, "%s/%s", rt_data_root(), GAMELIB_NAME);
+#endif
     if (game_dir) snprintf(out[n++], 1100, "%s/%s", game_dir, GAMELIB_NAME);
     return n;
 }
 
 bool gamelib_present(const char *game_dir) {
     if (g_tables) return true;
-    char c[3][1100];
+    char c[4][1100];
     int n = candidates(game_dir, c);
     for (int i = 0; i < n; i++)
         if (exists(c[i]) && id_matches(c[i])) return true;
@@ -190,7 +194,7 @@ bool gamelib_load(const char *game_dir, char *why, size_t why_size) {
     if (!tried) {
         tried = true;
         snprintf(g_error, sizeof g_error, "the game code hasn't been built: set up the game files on the start screen");
-        char c[3][1100];
+        char c[4][1100];
         int n = candidates(game_dir, c);
         const char *env = getenv("SAVAGEWIND_GAME_LIB");
         for (int i = 0; i < n && !g_tables; i++) {

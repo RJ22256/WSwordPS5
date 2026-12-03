@@ -1574,7 +1574,7 @@ static float h_approach(float cur, float target, float rate) {
 }
 
 extern "C" bool menu_console_start_settings(float scale, void (*prelaunch)(float));   // (menu.mm: the start screen's Settings)
-#define WSWORD_PS5_RELEASE "0.3.32-m4"   // (this release's tag, without the v: bumped with docs/releases/m4.<n>.md)
+#define WSWORD_PS5_RELEASE "0.3.33-m4"   // (this release's tag, without the v: bumped with docs/releases/m4.<n>.md)
 static int slick_main(ImVec2 ds, SDL_Window *win, const std::string &status, bool busy) {
     ImDrawList *dl = ImGui::GetWindowDrawList();
     ImVec2 o = ImGui::GetWindowPos();
@@ -2803,9 +2803,10 @@ extern "C" void launcher_run(const char *root, int mode) {
                     std::string st = ps5_export_status();
                     std::string pd = tr("Builds the game code for WSword on a jailbroken PS5 (the PPSA99777 title from "
                                         "WSwordPS5), from your game files here. Takes as long as the setup's build. Then "
-                                        "copy these into /data/homebrew/PPSA99777/ on the console over FTP: PS5/swgame.so "
-                                        "and PS5/swgame.so.id from WSword's folder, and the extracted folder. Use the "
-                                        "WSwordPS5 release made from the same WSword version.");
+                                        "copy these to the console over FTP: PS5/swgame.so and PS5/swgame.so.id from "
+                                        "WSword's folder, and the extracted folder - into /data/WSword/ with WSword "
+                                        "installed as an ffpkg, or /data/homebrew/PPSA99777/ installed as a folder. Use "
+                                        "the WSwordPS5 release made from the same WSword version.");
                     pd += std::string("\n\n") + tr("Folder:") + " " + rt_data_root() + "/" GAMEBUILD_PS5_DIR;
                     opt_section("PlayStation 5");
                     if (busy) opt_disable_next();
@@ -2884,9 +2885,10 @@ extern "C" void launcher_run(const char *root, int mode) {
                     ImGui::Dummy(ImVec2(0, 14 * sc));
                     ImGui::PushTextWrapPos(0);
 #if defined(__PROSPERO__)
-                    ImGui::TextDisabled("%s", tr("On the PS5, the game files come from your PC: in WSword Configuration, "
-                                                 "Game files > Export for PS5, then copy PS5/swgame.so, PS5/swgame.so.id and "
-                                                 "the extracted folder into /data/homebrew/PPSA99777/."));
+                    ImGui::TextDisabled("%s %s/", tr("On the PS5, the game files come from your PC: in WSword Configuration, "
+                                                    "Game files > Export for PS5, then copy PS5/swgame.so, PS5/swgame.so.id and "
+                                                    "the extracted folder into WSword's data folder on the console:"),
+                                        rt_data_root());
 #elif defined(_WIN32)
                     ImGui::TextDisabled("%s", tr("To change settings or the game files later, open WSword Configuration."));
 #elif defined(__APPLE__)
